@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { AsignaturasProvider } from '../context/AsignaturasContext'
+import { esCuentaSinCorreo } from '../lib/codigoAcceso'
 
 const linksPrincipales = [
   { to: '/', label: 'Panel', icon: LayoutDashboard, end: true },
@@ -32,6 +33,13 @@ const linksSecundariosBase = [
 
 export default function AppLayout() {
   const { signOut, user, esAdmin } = useAuth()
+  const sinCorreo = esCuentaSinCorreo(user?.email)
+
+  // Quien entró con código no tiene otra forma de volver: se le recuerda antes.
+  function cerrarSesion() {
+    if (sinCorreo && !confirm('Para volver a entrar necesitarás tu código de acceso. ¿Cerrar sesión?')) return
+    signOut()
+  }
   const [mostrarMas, setMostrarMas] = useState(false)
   const linksSecundarios = linksSecundariosBase.filter((l) => !l.soloAdmin || esAdmin)
 
@@ -63,9 +71,9 @@ export default function AppLayout() {
           </nav>
 
           <div className="px-3 py-4 border-t border-white/10">
-            <p className="px-3 text-xs text-white/40 truncate mb-2">{user?.email}</p>
+            <p className="px-3 text-xs text-white/40 truncate mb-2">{sinCorreo ? user?.user_metadata?.nombre : user?.email}</p>
             <button
-              onClick={signOut}
+              onClick={cerrarSesion}
               className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm text-white/70 hover:bg-white/10 hover:text-white transition-colors"
             >
               <LogOut size={16} /> Salir
@@ -136,7 +144,7 @@ export default function AppLayout() {
                   </NavLink>
                 ))}
                 <button
-                  onClick={signOut}
+                  onClick={cerrarSesion}
                   className="w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium text-danger hover:bg-danger/5"
                 >
                   <LogOut size={18} /> Salir

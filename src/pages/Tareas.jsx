@@ -83,7 +83,10 @@ export default function Tareas() {
 
   // Solo avisa si esa asignatura tiene horario cargado y ese día no le toca.
   // Si no hay horario para esa asignatura, no hay con qué comprobar y se deja pasar.
-  const fechaError = errorFechaSinClase(horario, form.asignatura_id, form.fecha_entrega)
+  // Sábado y domingo siempre se permiten (entregas fuera de clase).
+  const fechaError = errorFechaSinClase(horario, form.asignatura_id, form.fecha_entrega, {
+    permitirFinDeSemana: true,
+  })
 
   const fetchTareas = useCallback(async () => {
     const { data, error } = await supabase

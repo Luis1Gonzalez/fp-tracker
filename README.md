@@ -53,6 +53,10 @@ No vuelvas a ejecutar `schema.sql` sobre una base que ya existe.
 2. En Supabase → Authentication → Sign In / Providers, **desactiva "Allow new users to sign up"**. Sin este paso cualquiera puede llamar a `signUp` directamente y saltarse la invitación.
 3. Un administrador genera el QR en **Invitar**. Caduca a la hora y se puede usar una sola vez.
 
+**Sin correo ni contraseña.** Quien escanea el QR solo escribe su nombre. La función crea la cuenta y le devuelve un **código de acceso** de 12 caracteres (`K7M4-Q2XP-9TRA`), que se le muestra una vez. Con él vuelve a entrar desde **Iniciar sesión** si instala la app en el iPhone (la app instalada no comparte sesión con Safari), cambia de móvil o borra los datos. Por dentro, Supabase Auth usa un correo ficticio `alumno-<4 primeros caracteres>@sin-correo.invalid` y el código como contraseña (ver `src/lib/codigoAcceso.js`). Si alguien pierde el código y la sesión, no hay forma de recuperarlo: necesita una invitación nueva (cuenta nueva).
+
+Las cuentas con correo (la del administrador) siguen entrando con "Entrar con correo y contraseña".
+
 Añadir otro administrador:
 
 ```sql
@@ -124,7 +128,8 @@ Al crear una tarea, una evaluación o un apunte hay una casilla **"Compartir con
 
 ## Pruebas manuales tras desplegar
 
-- Registro con un QR válido crea la cuenta; reutilizar el mismo QR falla.
+- Registro con un QR válido crea la cuenta y muestra el código; reutilizar el mismo QR falla.
+- Cerrar sesión y volver a entrar con el código funciona (también escrito en minúsculas o sin guiones).
 - Un `signUp` directo contra la API de Auth se rechaza.
 - Un usuario que no es administrador no ve "Invitar" y `/invitar` lo devuelve al panel.
 - Fotos de tareas: subir, cambiar, quitar y eliminar no deja archivos huérfanos en Storage.

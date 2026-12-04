@@ -136,8 +136,10 @@ end;
 $$;
 
 -- ------------------------------------------------------------
--- 5) Nombre visible de cada cuenta ("Compartida por …").
---    Se rellena con lo que va antes de la @ del correo; se puede cambiar con:
+-- 5) Nombre visible de cada cuenta ("De …").
+--    Las cuentas creadas por QR traen el nombre que escribieron al registrarse
+--    (user_metadata.nombre, lo pone la función "registro"). Las demás, lo que
+--    va antes de la @ del correo. Se puede cambiar con:
 --    update perfiles set nombre = 'Ana' where user_id = (select id from auth.users where email = '…');
 -- ------------------------------------------------------------
 create table if not exists perfiles (
@@ -153,7 +155,8 @@ create policy "perfiles_editar_propio" on perfiles
   for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 insert into perfiles (user_id, nombre)
-select id, split_part(email, '@', 1) from auth.users
+select id, coalesce(nullif(trim(raw_user_meta_data->>'nombre'), ''), split_part(email, '@', 1))
+from auth.users
 on conflict (user_id) do nothing;
 
 create or replace function crear_perfil()
@@ -164,7 +167,10 @@ set search_path = ''
 as $$
 begin
   insert into public.perfiles (user_id, nombre)
-  values (new.id, split_part(new.email, '@', 1))
+  values (
+    new.id,
+    coalesce(nullif(trim(new.raw_user_meta_data->>'nombre'), ''), split_part(new.email, '@', 1))
+  )
   on conflict (user_id) do nothing;
   return new;
 end;
