@@ -37,6 +37,7 @@ En el SQL Editor de Supabase, sobre un proyecto **nuevo** y en este orden (pega 
 10. `supabase/step13-corregir-aulas.sql` — solo si vienes de una carga anterior con aulas mal cargadas; no aplica a una base nueva
 11. `supabase/step14-classroom.sql` — opcional, solo si vas a activar la sección Classroom (ver más abajo)
 12. `supabase/step15-ausencias.sql`
+13. `supabase/step16-compartir.sql` — compartir con la clase (ver más abajo)
 
 Las asignaturas y el horario se crean desde la propia app (Materias y la pestaña Horario del panel). Un script de carga masiva con datos personales quedó fuera del repositorio a propósito.
 
@@ -101,6 +102,21 @@ Requiere un proyecto de Google Cloud (gratuito) que **solo tú puedes crear**, p
    ```
 
 **Limitación de Google, no de la app:** mientras el proyecto siga en modo *Testing*, el permiso de cada persona puede caducar cada 7 días, y entonces "Sincronizar ahora" avisará de que hay que volver a pulsar "Conectar". Además, cada nuevo invitado que quiera usar Classroom hay que añadirlo a mano como *Test user* (paso 2), aparte de invitarlo a la app.
+
+## Compartir con la clase
+
+Al crear una tarea, una evaluación o un apunte hay una casilla **"Compartir con la clase"** (marcada por defecto). Lo compartido lo ve cualquier cuenta de la app: todas forman una sola clase, porque solo se entra por invitación.
+
+- Solo quien lo creó puede editarlo o borrarlo; los demás lo ven con la etiqueta "De …".
+- Cada uno marca **su propio** estado: terminar una tarea compartida o marcar un apunte como listo no afecta a los demás (tablas `tareas_estado` y `apuntes_estado`).
+- Las **notas** son siempre privadas, también en evaluaciones propias: viven en `evaluaciones_notas`, una por persona. `step16` mueve allí las que hubiera y quita la columna `nota` de `evaluaciones`, así que despliega el frontend nuevo justo después de ejecutarlo.
+- Las fotos de una tarea compartida también se ven.
+- Lo compartido por otro se coloca en **tu** asignatura del mismo nombre (cada cuenta tiene su copia de las asignaturas); si no tienes ninguna con ese nombre, aparece con la del autor.
+- Una tarea compartida no se borra a los 15 días de que su autor la termine (los demás pueden tenerla pendiente): se borra cuando su fecha de entrega pasó hace más de 15 días. Si no tiene fecha de entrega, solo se borra a mano.
+- El nombre que aparece en "De …" sale de la tabla `perfiles` (por defecto, lo que va antes de la @ del correo). Para cambiarlo:
+  ```sql
+  update perfiles set nombre = 'Ana' where user_id = (select id from auth.users where email = 'correo@ejemplo.com');
+  ```
 
 ## Despliegue del frontend
 

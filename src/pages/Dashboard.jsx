@@ -8,6 +8,9 @@ import { falla } from '../lib/notificar'
 import { useAsignaturas } from '../context/AsignaturasContext'
 import CalendarioGeneral from '../components/CalendarioGeneral'
 import HorarioClases from '../components/HorarioClases'
+import ContadorClase from '../components/ContadorClase'
+import { useAuth } from '../context/AuthContext'
+import { conEstadoApuntes, conEstadoTareas } from '../lib/compartido'
 
 const DIAS_AVISO = 3
 
@@ -19,7 +22,8 @@ const COLOR = {
 const ETIQUETA = { evaluacion: 'Evaluación', tarea: 'Tarea', apunte: 'Apunte' }
 
 export default function Dashboard() {
-  const { getAsignatura } = useAsignaturas()
+  const { user } = useAuth()
+  const { getAsignatura, refetch: refetchAsignaturas } = useAsignaturas()
   const [tab, setTab] = useState('resumen') // resumen | calendario | horario
   const [stats, setStats] = useState({ tareasPendientes: 0, evaluacionesPendientes: 0, apuntesActivos: 0 })
   const [proximos, setProximos] = useState([])
@@ -27,16 +31,19 @@ export default function Dashboard() {
 
   const cargar = useCallback(async () => {
     const [tareasRes, evalRes, apuntesRes] = await Promise.all([
-      supabase.from('tareas').select('id, titulo, fecha_entrega, asignatura_id, estado'),
+      supabase.from('tareas').select('id, user_id, titulo, fecha_entrega, asignatura_id, estado, terminada_at'),
       supabase.from('evaluaciones').select('id, titulo, fecha, asignatura_id'),
-      supabase.from('apuntes').select('id, titulo, fecha, calendarizado, estado, asignatura_id'),
+      supabase.from('apuntes').select('id, user_id, titulo, fecha, calendarizado, estado, asignatura_id'),
     ])
 
     if ([tareasRes, evalRes, apuntesRes].some((r) => falla(r, 'No se pudo cargar el resumen.'))) return
 
-    const tareas = tareasRes.data || []
+    // Lo compartido por otros, con TU estado (si tú ya la terminaste, etc.)
+    const [tareas, apuntes] = await Promise.all([
+      conEstadoTareas(tareasRes.data || [], user.id),
+      conEstadoApuntes(apuntesRes.data || [], user.id),
+    ])
     const evaluaciones = evalRes.data || []
-    const apuntes = apuntesRes.data || []
 
     const tareasPendientes = tareas.filter((t) => t.estado === 'pendiente')
     // Sin hora: pendiente si es hoy o futuro (pasa a evaluada al día siguiente).
@@ -64,18 +71,20 @@ export default function Dashboard() {
 
     setProximos(conFecha.slice(0, 6))
     setAvisos(conFecha.filter((x) => differenceInCalendarDays(parseISO(x.fecha), new Date()) <= DIAS_AVISO))
-  }, [])
+  }, [user.id])
 
   useEffect(() => {
+    refetchAsignaturas() // por si un compañero compartió algo de una asignatura aún no cargada
     cargar()
-  }, [cargar])
+  }, [cargar, refetchAsignaturas])
 
   return (
     <div>
       <h1 className="text-2xl font-semibold mb-1">Panel</h1>
       <p className="text-graphite-600 text-sm mb-4">Resumen general del ciclo.</p>
 
-      <div className="flex gap-1 mb-6 bg-graphite-700/5 p-1 rounded-md w-fit">
+      <div className="mb-6 space-y-3">
+      <div className="flex gap-1 bg-graphite-700/5 p-1 rounded-md w-fit">
         <button
           onClick={() => setTab('resumen')}
           className={`px-4 py-1.5 text-sm rounded-md font-medium transition-colors ${
@@ -100,6 +109,8 @@ export default function Dashboard() {
         >
           Horario
         </button>
+      </div>
+      <ContadorClase />
       </div>
 
       {tab === 'calendario' ? (

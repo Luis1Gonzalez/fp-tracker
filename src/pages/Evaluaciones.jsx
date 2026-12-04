@@ -19,8 +19,10 @@ import { useAsignaturas } from '../context/AsignaturasContext'
 import { falla, notificar } from '../lib/notificar'
 import { errorFechaSinClase } from '../lib/horario'
 import ElegirEvento from '../components/ElegirEvento'
+import { CasillaCompartir, CompartidaBadge } from '../components/Badges'
+import { conNotas, guardarNota } from '../lib/compartido'
 
-const FORM_VACIO = { titulo: '', evaluado: '', asignatura_id: '', fecha: '' }
+const FORM_VACIO = { titulo: '', evaluado: '', asignatura_id: '', fecha: '', compartida: true }
 
 function notaClases(nota) {
   if (nota === null || nota === undefined || nota === '') return 'bg-graphite-700/10 text-graphite-600'
@@ -47,7 +49,7 @@ function semanasLunVie(mesActual) {
 
 export default function Evaluaciones() {
   const { user } = useAuth()
-  const { asignaturas, getAsignatura } = useAsignaturas()
+  const { asignaturas, getAsignatura, nombreAutor, refetch: refetchAsignaturas } = useAsignaturas()
   const [evaluaciones, setEvaluaciones] = useState([])
   const [tab, setTab] = useState('calendario') // calendario | evaluadas
   const [mesActual, setMesActual] = useState(new Date())
@@ -78,12 +80,16 @@ export default function Evaluaciones() {
   const fetchEvaluaciones = useCallback(async () => {
     const { data, error } = await supabase.from('evaluaciones').select('*').order('fecha', { ascending: true })
     if (falla({ error }, 'No se pudieron cargar las evaluaciones.')) return
-    setEvaluaciones(data)
-  }, [])
+    setEvaluaciones(await conNotas(data, user.id))
+  }, [user.id])
 
   useEffect(() => {
+    refetchAsignaturas() // por si un compañero compartió algo de una asignatura aún no cargada
     fetchEvaluaciones()
-  }, [fetchEvaluaciones])
+  }, [fetchEvaluaciones, refetchAsignaturas])
+
+  // Las de un compañero se abren para verlas, sin poder cambiarlas.
+  const soloLectura = !!editando && !editando.mia
 
   function abrirNueva() {
     setEditando(null)
@@ -104,13 +110,14 @@ export default function Evaluaciones() {
       evaluado: ev.evaluado || '',
       asignatura_id: ev.asignatura_id,
       fecha: ev.fecha,
+      compartida: ev.compartida,
     })
     setShowForm(true)
   }
 
   async function handleSubmit(e) {
     e.preventDefault()
-    if (guardandoRef.current) return
+    if (guardandoRef.current || soloLectura) return
     if (!form.titulo.trim() || !form.asignatura_id || !form.fecha) return
     if (fechaError) {
       notificar(fechaError)
@@ -125,6 +132,7 @@ export default function Evaluaciones() {
       asignatura_id: form.asignatura_id,
       fecha: form.fecha,
       hora: null, // ya no se pide; limpia cualquier hora antigua al editar
+      compartida: form.compartida,
     }
 
     const resultado = editando
@@ -141,7 +149,7 @@ export default function Evaluaciones() {
 
   async function actualizarNota(id, valor) {
     const nota = valor === '' ? null : Number(valor)
-    const resultado = await supabase.from('evaluaciones').update({ nota }).eq('id', id)
+    const resultado = await guardarNota(id, user.id, nota)
     if (falla(resultado, 'No se pudo guardar la nota.')) {
       fetchEvaluaciones() // restaura el valor real en el campo
       return
@@ -283,7 +291,10 @@ export default function Evaluaciones() {
                         {asignatura?.nombre}
                       </span>
                     </td>
-                    <td className="py-2 pr-3">{ev.evaluado || ev.titulo}</td>
+                    <td className="py-2 pr-3">
+                      {ev.evaluado || ev.titulo}
+                      <CompartidaBadge item={ev} nombreAutor={nombreAutor} className="block" />
+                    </td>
                     <td className="py-2 pr-3 font-mono text-xs">
                       {format(parseISO(ev.fecha), 'd MMM yyyy', { locale: es })}
                     </td>
@@ -300,14 +311,16 @@ export default function Evaluaciones() {
                       />
                     </td>
                     <td className="py-2">
-                      <div className="flex items-center gap-1 justify-end">
-                        <button onClick={() => abrirEditar(ev)} className="btn-secondary p-1.5">
-                          <Pencil size={13} />
-                        </button>
-                        <button onClick={() => eliminar(ev.id)} className="btn-danger p-1.5">
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
+                      {ev.mia && (
+                        <div className="flex items-center gap-1 justify-end">
+                          <button onClick={() => abrirEditar(ev)} className="btn-secondary p-1.5">
+                            <Pencil size={13} />
+                          </button>
+                          <button onClick={() => eliminar(ev.id)} className="btn-danger p-1.5">
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 )
@@ -358,14 +371,18 @@ export default function Evaluaciones() {
             className="card p-6 w-full sm:max-w-md grid gap-3 rounded-b-none sm:rounded-b-lg max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between mb-1">
-              <h2 className="font-display font-semibold text-lg">
-                {editando ? 'Editar evaluación' : 'Nueva evaluación'}
-              </h2>
+              <div>
+                <h2 className="font-display font-semibold text-lg">
+                  {soloLectura ? 'Evaluación' : editando ? 'Editar evaluación' : 'Nueva evaluación'}
+                </h2>
+                {editando && <CompartidaBadge item={editando} nombreAutor={nombreAutor} />}
+              </div>
               <button type="button" onClick={() => setShowForm(false)} className="text-graphite-600">
                 <X size={18} />
               </button>
             </div>
 
+            <fieldset disabled={soloLectura} className="grid gap-3 min-w-0 disabled:opacity-80">
             <input
               value={form.titulo}
               onChange={(e) => setForm({ ...form, titulo: e.target.value })}
@@ -392,6 +409,10 @@ export default function Evaluaciones() {
                   {a.nombre}
                 </option>
               ))}
+              {/* La de un compañero no está entre las tuyas: se muestra igual */}
+              {soloLectura && !asignaturas.some((a) => a.id === form.asignatura_id) && (
+                <option value={form.asignatura_id}>{getAsignatura(form.asignatura_id)?.nombre ?? '—'}</option>
+              )}
             </select>
             <div>
               <label className="text-xs text-graphite-600 mb-1 block">Fecha</label>
@@ -411,10 +432,21 @@ export default function Evaluaciones() {
               />
             </div>
             {fechaError && <p className="text-danger text-xs -mt-2">{fechaError}</p>}
-            <button type="submit" disabled={guardando || !!fechaError} className="btn-primary mt-1">
-              {guardando ? 'Guardando…' : editando ? 'Guardar cambios' : 'Crear evaluación'}
-            </button>
-            {editando && (
+            {!soloLectura && (
+              <CasillaCompartir checked={form.compartida} onChange={(v) => setForm({ ...form, compartida: v })} />
+            )}
+            </fieldset>
+            {soloLectura ? (
+              <p className="text-xs text-graphite-600">
+                La compartió {nombreAutor(editando.user_id)}: solo su autor puede cambiarla o borrarla. Tu nota la
+                pones en la pestaña Evaluadas, y solo la ves tú.
+              </p>
+            ) : (
+              <button type="submit" disabled={guardando || !!fechaError} className="btn-primary mt-1">
+                {guardando ? 'Guardando…' : editando ? 'Guardar cambios' : 'Crear evaluación'}
+              </button>
+            )}
+            {editando && !soloLectura && (
               <button
                 type="button"
                 onClick={() => eliminar(editando.id)}

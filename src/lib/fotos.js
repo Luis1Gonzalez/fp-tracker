@@ -31,14 +31,21 @@ export async function borrarFotos(paths) {
 
 // Borra las tareas terminadas hace más de 15 días junto con sus fotos.
 // Se hace desde la app (no con pg_cron) porque borrar filas por SQL deja los
-// archivos huérfanos en Storage. Las RLS limitan esto a las tareas del propio usuario.
-export async function limpiarTareasTerminadas() {
-  const limite = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000).toISOString()
+// archivos huérfanos en Storage.
+// Solo las tuyas. Una compartida no se borra porque TÚ la terminaras (los demás
+// pueden tenerla pendiente): se borra cuando su entrega pasó hace +15 días; si
+// no tiene fecha de entrega, queda hasta que la borres a mano.
+export async function limpiarTareasTerminadas(userId) {
+  const limiteMs = Date.now() - 15 * 24 * 60 * 60 * 1000
+  const limite = new Date(limiteMs).toISOString()
+  const limiteDia = limite.slice(0, 10)
   const { data, error } = await supabase
     .from('tareas')
     .select('id, foto_path')
+    .eq('user_id', userId)
     .eq('estado', 'terminada')
     .lt('terminada_at', limite)
+    .or(`compartida.eq.false,fecha_entrega.lt.${limiteDia}`)
   if (error || !data?.length) return
 
   const { error: errorBorrado } = await supabase

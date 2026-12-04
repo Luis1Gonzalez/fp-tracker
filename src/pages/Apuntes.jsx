@@ -5,7 +5,8 @@ import { es } from 'date-fns/locale'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useAsignaturas } from '../context/AsignaturasContext'
-import { AsignaturaBadge } from '../components/Badges'
+import { AsignaturaBadge, CasillaCompartir, CompartidaBadge } from '../components/Badges'
+import { conEstadoApuntes, marcarApunteListo } from '../lib/compartido'
 import { falla } from '../lib/notificar'
 
 const FORM_VACIO = {
@@ -14,6 +15,7 @@ const FORM_VACIO = {
   asignatura_id: '',
   calendarizado: false,
   fecha: '',
+  compartida: true,
 }
 
 const COLORES_CALENDARIO = ['#2B4C6F', '#E8873A', '#4A7C59', '#B54747', '#6B5B95', '#3D6489', '#C2703D']
@@ -21,7 +23,7 @@ const colorRandom = () => COLORES_CALENDARIO[Math.floor(Math.random() * COLORES_
 
 export default function Apuntes() {
   const { user } = useAuth()
-  const { asignaturas, getAsignatura } = useAsignaturas()
+  const { asignaturas, getAsignatura, nombreAutor, refetch: refetchAsignaturas } = useAsignaturas()
   const [apuntes, setApuntes] = useState([])
   const [tab, setTab] = useState('utiles') // utiles | inutiles
   const [showForm, setShowForm] = useState(false)
@@ -40,12 +42,13 @@ export default function Apuntes() {
       .order('fecha', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: false })
     if (falla({ error }, 'No se pudieron cargar los apuntes.')) return
-    setApuntes(data)
-  }, [])
+    setApuntes(await conEstadoApuntes(data, user.id))
+  }, [user.id])
 
   useEffect(() => {
+    refetchAsignaturas() // por si un compañero compartió algo de una asignatura aún no cargada
     fetchApuntes()
-  }, [fetchApuntes])
+  }, [fetchApuntes, refetchAsignaturas])
 
   function abrirNuevo() {
     setEditando(null)
@@ -61,6 +64,7 @@ export default function Apuntes() {
       asignatura_id: a.asignatura_id || '',
       calendarizado: a.calendarizado,
       fecha: a.fecha || '',
+      compartida: a.compartida,
     })
     setShowForm(true)
   }
@@ -83,6 +87,7 @@ export default function Apuntes() {
       color_calendario: form.calendarizado
         ? editando?.color_calendario || colorRandom()
         : null,
+      compartida: form.compartida,
     }
 
     const resultado = editando
@@ -97,8 +102,8 @@ export default function Apuntes() {
     fetchApuntes()
   }
 
-  async function marcarInutil(id) {
-    const resultado = await supabase.from('apuntes').update({ estado: 'inutil' }).eq('id', id)
+  async function marcarInutil(a) {
+    const resultado = await marcarApunteListo(a, user.id)
     if (falla(resultado, 'No se pudo marcar el apunte como inútil.')) return
     fetchApuntes()
   }
@@ -115,21 +120,25 @@ export default function Apuntes() {
   const inutiles = apuntes.filter((a) => a.estado === 'inutil')
   const visibles = tab === 'utiles' ? utiles : inutiles
 
+  // Agrupados por asignatura ya resuelta: lo compartido por un compañero cae en
+  // tu asignatura del mismo nombre (ver getAsignatura).
   const grupos = [
-    ...asignaturas.map((a) => ({
-      key: a.id,
-      nombre: a.nombre,
-      color: a.color,
-      apuntes: visibles.filter((x) => x.asignatura_id === a.id),
-    })),
-    {
-      key: 'sin-materia',
-      nombre: 'Sin materia',
-      color: '#4A5568',
-      apuntes: visibles.filter((x) => !x.asignatura_id),
-    },
+    ...visibles
+      .reduce((porClave, x) => {
+        const a = x.asignatura_id ? getAsignatura(x.asignatura_id) : null
+        const key = a?.id ?? 'sin-materia'
+        if (!porClave.has(key))
+          porClave.set(key, {
+            key,
+            nombre: a?.nombre ?? 'Sin materia',
+            color: a?.color ?? '#4A5568',
+            apuntes: [],
+          })
+        porClave.get(key).apuntes.push(x)
+        return porClave
+      }, new Map())
+      .values(),
   ]
-    .filter((g) => g.apuntes.length > 0)
     .sort((a, b) => {
       const fA = a.apuntes[0]?.fecha
       const fB = b.apuntes[0]?.fecha
@@ -194,6 +203,7 @@ export default function Apuntes() {
                 >
                   <p className="font-medium text-sm mb-1.5">{a.titulo}</p>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-graphite-600/70 font-mono">
+                    <CompartidaBadge item={a} nombreAutor={nombreAutor} />
                     <span>Creado: {format(parseISO(a.created_at), 'd MMM', { locale: es })}</span>
                     {a.calendarizado && a.fecha && (
                       <span className="flex items-center gap-1" style={{ color: a.color_calendario }}>
@@ -206,17 +216,21 @@ export default function Apuntes() {
                   {tab === 'utiles' && (
                     <div className="flex items-center gap-1 mt-3" onClick={(e) => e.stopPropagation()}>
                       <button
-                        onClick={() => marcarInutil(a.id)}
+                        onClick={() => marcarInutil(a)}
                         className="btn-secondary flex items-center gap-1 py-1.5 px-2.5 text-xs flex-1 justify-center"
                       >
                         <Check size={13} /> Marcar listo
                       </button>
-                      <button onClick={() => abrirEditar(a)} className="btn-secondary p-2">
-                        <Pencil size={14} />
-                      </button>
-                      <button onClick={() => eliminar(a.id)} className="btn-danger p-2">
-                        <Trash2 size={15} />
-                      </button>
+                      {a.mia && (
+                        <>
+                          <button onClick={() => abrirEditar(a)} className="btn-secondary p-2">
+                            <Pencil size={14} />
+                          </button>
+                          <button onClick={() => eliminar(a.id)} className="btn-danger p-2">
+                            <Trash2 size={15} />
+                          </button>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>
@@ -302,6 +316,8 @@ export default function Apuntes() {
               </div>
             )}
 
+            <CasillaCompartir checked={form.compartida} onChange={(v) => setForm({ ...form, compartida: v })} />
+
             <button type="submit" disabled={guardando} className="btn-primary mt-1">
               {guardando ? 'Guardando…' : editando ? 'Guardar cambios' : 'Crear apunte'}
             </button>
@@ -328,6 +344,7 @@ export default function Apuntes() {
                   />
                 )}
                 <h2 className="font-display font-semibold text-lg mt-2">{verApunte.titulo}</h2>
+                <CompartidaBadge item={verApunte} nombreAutor={nombreAutor} />
               </div>
               <button onClick={() => setVerApunte(null)} className="text-graphite-600">
                 <X size={18} />

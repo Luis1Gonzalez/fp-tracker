@@ -15,7 +15,8 @@ import { es } from 'date-fns/locale'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useAsignaturas } from '../context/AsignaturasContext'
-import { AsignaturaBadge } from '../components/Badges'
+import { AsignaturaBadge, CasillaCompartir, CompartidaBadge } from '../components/Badges'
+import { conEstadoTareas, terminarTarea } from '../lib/compartido'
 import { falla, notificar } from '../lib/notificar'
 import {
   BUCKET,
@@ -26,7 +27,7 @@ import {
 } from '../lib/fotos'
 import { errorFechaSinClase } from '../lib/horario'
 
-const FORM_VACIO = { titulo: '', descripcion: '', asignatura_id: '', fecha_entrega: '' }
+const FORM_VACIO = { titulo: '', descripcion: '', asignatura_id: '', fecha_entrega: '', compartida: true }
 
 function FotoTarea({ path, className, onClick }) {
   const [url, setUrl] = useState(null)
@@ -51,7 +52,7 @@ function FotoTarea({ path, className, onClick }) {
 
 export default function Tareas() {
   const { user } = useAuth()
-  const { asignaturas, getAsignatura } = useAsignaturas()
+  const { asignaturas, getAsignatura, nombreAutor, refetch: refetchAsignaturas } = useAsignaturas()
   const [tareas, setTareas] = useState([])
   const [tab, setTab] = useState('pendientes')
   const [showForm, setShowForm] = useState(false)
@@ -90,12 +91,13 @@ export default function Tareas() {
       .select('*')
       .order('fecha_entrega', { ascending: true, nullsFirst: false })
     if (falla({ error }, 'No se pudieron cargar las tareas.')) return
-    setTareas(data)
-  }, [])
+    setTareas(await conEstadoTareas(data, user.id))
+  }, [user.id])
 
   useEffect(() => {
-    limpiarTareasTerminadas().finally(fetchTareas)
-  }, [fetchTareas])
+    refetchAsignaturas() // por si un compañero compartió algo de una asignatura aún no cargada
+    limpiarTareasTerminadas(user.id).finally(fetchTareas)
+  }, [fetchTareas, refetchAsignaturas, user.id])
 
   function abrirNueva() {
     setEditando(null)
@@ -113,6 +115,7 @@ export default function Tareas() {
       descripcion: t.descripcion || '',
       asignatura_id: t.asignatura_id,
       fecha_entrega: t.fecha_entrega || '',
+      compartida: t.compartida,
     })
     setFotoFile(null)
     setFotoActualPath(t.foto_path)
@@ -153,6 +156,7 @@ export default function Tareas() {
       asignatura_id: form.asignatura_id,
       fecha_entrega: form.fecha_entrega || null,
       foto_path,
+      compartida: form.compartida,
     }
 
     const resultado = editando
@@ -174,11 +178,8 @@ export default function Tareas() {
     fetchTareas()
   }
 
-  async function terminar(id) {
-    const resultado = await supabase
-      .from('tareas')
-      .update({ estado: 'terminada', terminada_at: new Date().toISOString() })
-      .eq('id', id)
+  async function terminar(t) {
+    const resultado = await terminarTarea(t, user.id)
     if (falla(resultado, 'No se pudo terminar la tarea.')) return
     fetchTareas()
   }
@@ -212,10 +213,19 @@ export default function Tareas() {
   const terminadas = tareas.filter((t) => t.estado === 'terminada')
   const visibles = tab === 'pendientes' ? pendientes : terminadas
 
-  const porMateria = asignaturas
-    .map((a) => ({ asignatura: a, tareas: visibles.filter((t) => t.asignatura_id === a.id) }))
-    .filter((grupo) => grupo.tareas.length > 0)
-    .sort((a, b) => {
+  // Agrupadas por asignatura ya resuelta: lo compartido por un compañero cae en
+  // tu asignatura del mismo nombre (ver getAsignatura).
+  const porMateria = [
+    ...visibles
+      .reduce((grupos, t) => {
+        const asignatura = getAsignatura(t.asignatura_id)
+        if (!asignatura) return grupos
+        if (!grupos.has(asignatura.id)) grupos.set(asignatura.id, { asignatura, tareas: [] })
+        grupos.get(asignatura.id).tareas.push(t)
+        return grupos
+      }, new Map())
+      .values(),
+  ].sort((a, b) => {
       const fechaA = a.tareas[0]?.fecha_entrega
       const fechaB = b.tareas[0]?.fecha_entrega
       if (!fechaA && !fechaB) return 0
@@ -285,6 +295,7 @@ export default function Tareas() {
                         {t.comentario && <TriangleAlert size={15} className="text-signal-500 shrink-0" />}
                       </div>
                       <div className="flex flex-wrap items-center gap-x-3 text-xs text-graphite-600/70 font-mono">
+                        <CompartidaBadge item={t} nombreAutor={nombreAutor} />
                         <span>Creada: {format(parseISO(t.created_at), 'd MMM', { locale: es })}</span>
                         {t.fecha_entrega && (
                           <span>Entrega: {format(parseISO(t.fecha_entrega), 'd MMM', { locale: es })}</span>
@@ -296,20 +307,24 @@ export default function Tareas() {
                   {tab === 'pendientes' && (
                     <div className="flex items-center gap-1 mt-3" onClick={(e) => e.stopPropagation()}>
                       <button
-                        onClick={() => terminar(t.id)}
+                        onClick={() => terminar(t)}
                         className="btn-secondary flex items-center gap-1 py-1.5 px-2.5 text-xs flex-1 justify-center"
                       >
                         <Check size={13} /> Terminar
                       </button>
-                      <button onClick={() => abrirEditar(t)} className="btn-secondary p-2">
-                        <Pencil size={14} />
-                      </button>
+                      {t.mia && (
+                        <button onClick={() => abrirEditar(t)} className="btn-secondary p-2">
+                          <Pencil size={14} />
+                        </button>
+                      )}
                       <button onClick={() => abrirVer(t)} className="btn-secondary p-2">
                         <MessageSquareText size={14} />
                       </button>
-                      <button onClick={() => eliminar(t.id)} className="btn-danger p-2">
-                        <Trash2 size={15} />
-                      </button>
+                      {t.mia && (
+                        <button onClick={() => eliminar(t.id)} className="btn-danger p-2">
+                          <Trash2 size={15} />
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -431,6 +446,8 @@ export default function Tareas() {
               </label>
             </div>
 
+            <CasillaCompartir checked={form.compartida} onChange={(v) => setForm({ ...form, compartida: v })} />
+
             <button type="submit" disabled={subiendo || !!fechaError} className="btn-primary mt-1">
               {subiendo ? 'Guardando…' : editando ? 'Guardar cambios' : 'Crear tarea'}
             </button>
@@ -455,6 +472,7 @@ export default function Tareas() {
                   color={getAsignatura(verTarea.asignatura_id)?.color}
                 />
                 <h2 className="font-display font-semibold text-lg mt-2">{verTarea.titulo}</h2>
+                <CompartidaBadge item={verTarea} nombreAutor={nombreAutor} />
               </div>
               <button onClick={() => setVerTarea(null)} className="text-graphite-600">
                 <X size={18} />
@@ -480,7 +498,7 @@ export default function Tareas() {
               <p className="text-xs text-graphite-600 mb-1.5 flex items-center gap-1">
                 <MessageSquareText size={13} /> Comentario
               </p>
-              {verTarea.estado === 'pendiente' ? (
+              {verTarea.mia && verTarea.estado === 'pendiente' ? (
                 <>
                   <textarea
                     value={comentarioDraft}
