@@ -7,11 +7,6 @@ export function diaSemanaDe(fechaISO) {
   return dia >= 1 && dia <= 5 ? dia : null
 }
 
-export function esFinDeSemana(fechaISO) {
-  const dia = getDay(parseISO(fechaISO))
-  return dia === 0 || dia === 6
-}
-
 const NOMBRE_DIA = { 1: 'lunes', 2: 'martes', 3: 'miércoles', 4: 'jueves', 5: 'viernes' }
 
 // Días (1=lunes…5=viernes, ordenados) en que hay clase de esa asignatura según
@@ -24,11 +19,9 @@ export function diasConClase(horario, asignaturaId) {
 
 // Motivo por el que esa fecha no vale para esa asignatura, o null si vale (o
 // si esa asignatura no tiene horario cargado: sin datos, no se puede negar).
-// Con permitirFinDeSemana, sábado y domingo siempre valen (entregas de tareas
-// online, por ejemplo); de lunes a viernes sigue exigiendo clase ese día.
-export function errorFechaSinClase(horario, asignaturaId, fechaISO, { permitirFinDeSemana = false } = {}) {
+// La usan Evaluaciones y Ausencias; Tareas no (la entrega puede ser cualquier día).
+export function errorFechaSinClase(horario, asignaturaId, fechaISO) {
   if (!asignaturaId || !fechaISO) return null
-  if (permitirFinDeSemana && esFinDeSemana(fechaISO)) return null
 
   const dias = diasConClase(horario, asignaturaId)
   if (dias.length === 0) return null

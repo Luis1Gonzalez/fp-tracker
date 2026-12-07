@@ -25,7 +25,6 @@ import {
   limpiarTareasTerminadas,
   validarFoto,
 } from '../lib/fotos'
-import { errorFechaSinClase } from '../lib/horario'
 
 const FORM_VACIO = { titulo: '', descripcion: '', asignatura_id: '', fecha_entrega: '', compartida: true }
 
@@ -69,24 +68,8 @@ export default function Tareas() {
   const guardandoRef = useRef(false)
   const [verTarea, setVerTarea] = useState(null)
   const [comentarioDraft, setComentarioDraft] = useState('')
-  const [horario, setHorario] = useState([])
-
-  useEffect(() => {
-    supabase
-      .from('horario')
-      .select('asignatura_id, dia_semana')
-      .then(({ data, error }) => {
-        if (error) return console.error('No se pudo cargar el horario para validar la fecha', error)
-        setHorario(data)
-      })
-  }, [])
-
-  // Solo avisa si esa asignatura tiene horario cargado y ese día no le toca.
-  // Si no hay horario para esa asignatura, no hay con qué comprobar y se deja pasar.
-  // Sábado y domingo siempre se permiten (entregas fuera de clase).
-  const fechaError = errorFechaSinClase(horario, form.asignatura_id, form.fecha_entrega, {
-    permitirFinDeSemana: true,
-  })
+  // La fecha de entrega es libre: cualquier día, aunque no toque clase de esa
+  // asignatura (fines de semana incluidos). Evaluaciones y Ausencias sí la exigen.
 
   const fetchTareas = useCallback(async () => {
     const { data, error } = await supabase
@@ -130,10 +113,6 @@ export default function Tareas() {
     e.preventDefault()
     if (guardandoRef.current) return
     if (!form.titulo.trim() || !form.asignatura_id) return
-    if (fechaError) {
-      notificar(fechaError)
-      return
-    }
     guardandoRef.current = true
     setSubiendo(true)
 
@@ -402,7 +381,6 @@ export default function Tareas() {
                 className="input-field cursor-pointer"
               />
             </div>
-            {fechaError && <p className="text-danger text-xs -mt-2">{fechaError}</p>}
 
             {/* Foto */}
             <div>
@@ -451,7 +429,7 @@ export default function Tareas() {
 
             <CasillaCompartir checked={form.compartida} onChange={(v) => setForm({ ...form, compartida: v })} />
 
-            <button type="submit" disabled={subiendo || !!fechaError} className="btn-primary mt-1">
+            <button type="submit" disabled={subiendo} className="btn-primary mt-1">
               {subiendo ? 'Guardando…' : editando ? 'Guardar cambios' : 'Crear tarea'}
             </button>
           </form>
