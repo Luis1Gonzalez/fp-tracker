@@ -1,8 +1,40 @@
 # FP Tracker
 
-App personal para llevar el ciclo de FP: tareas (con foto), apuntes, evaluaciones y notas, calendario y horario de clases. React + Vite + Tailwind, con Supabase (Postgres, Auth, Storage y Edge Functions).
+App web (PWA) para llevar al día un ciclo de Formación Profesional: tareas, apuntes, evaluaciones, faltas y horario en un solo sitio, desde el móvil.
 
-El registro es **cerrado**: solo se entra por invitación (QR de un solo uso) creada por un administrador.
+La hice para mi propio ciclo de FP, pensada también para compartirla con los compañeros de clase. El acceso es solo por invitación.
+
+## Qué hace
+
+- **Panel del día:** clase en curso con cuenta atrás, próximas entregas y exámenes.
+- **Tareas** con fecha de entrega y fotos (por ejemplo, del enunciado en la pizarra).
+- **Apuntes** por asignatura, marcables como repasados.
+- **Evaluaciones y notas:** exámenes y entregas en el calendario; cada nota es privada.
+- **Faltas de asistencia** por asignatura, justificadas o no, validadas contra el horario real.
+- **Calendario y horario de clases**, con aulas.
+- **Compartir con la clase:** lo que publica uno lo ven los demás, pero cada uno marca su propio progreso.
+- **Classroom (opcional):** importa tareas y anuncios de Google Classroom a una bandeja aparte.
+- **Registro por QR** de un solo uso, sin correo ni contraseña: quien entra recibe un código de acceso.
+- Instalable en el móvil (PWA) y con aviso cuando no hay conexión.
+
+## Stack
+
+React 18 · Vite · Tailwind CSS · React Router · Supabase (Postgres con RLS, Auth, Storage, Edge Functions y pg_cron) · vite-plugin-pwa · Netlify.
+
+**La seguridad está en la base de datos:** todas las tablas tienen Row Level Security por usuario, y el registro solo se puede hacer a través de una Edge Function que valida la invitación.
+
+## Estructura
+
+```
+src/
+  pages/        una página por sección (Tareas, Apuntes, Evaluaciones, Ausencias, Classroom…)
+  components/   layout, calendario, horario, contador de clase, rutas protegidas
+  context/      sesión y asignaturas
+  lib/          cliente de Supabase, fotos, horario, código de acceso, compartido
+supabase/
+  *.sql         esquema y migraciones por pasos
+  functions/    registro por invitación y sincronización con Classroom
+```
 
 ## Puesta en marcha
 
