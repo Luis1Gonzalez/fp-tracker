@@ -2,7 +2,7 @@
 
 App web (PWA) para llevar al día un ciclo de Formación Profesional: tareas, apuntes, evaluaciones, faltas y horario en un solo sitio, desde el móvil.
 
-La hice para mi propio ciclo de FP, pensada también para compartirla con los compañeros de clase. El acceso es solo por invitación.
+Permite compartir contenido con los compañeros de clase. El acceso es solo por invitación.
 
 ## Qué hace
 
