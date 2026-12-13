@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import {
   LayoutDashboard,
@@ -16,6 +16,7 @@ import {
 import { useAuth } from '../context/AuthContext'
 import { AsignaturasProvider } from '../context/AsignaturasContext'
 import { esCuentaSinCorreo } from '../lib/codigoAcceso'
+import { supabase } from '../lib/supabase'
 
 const linksPrincipales = [
   { to: '/', label: 'Panel', icon: LayoutDashboard, end: true },
@@ -41,6 +42,18 @@ export default function AppLayout() {
     signOut()
   }
   const [mostrarMas, setMostrarMas] = useState(false)
+  const [nombreClase, setNombreClase] = useState('')
+
+  // Solo se puede leer la propia clase (RLS), así que basta con pedir una.
+  useEffect(() => {
+    if (!user?.id) return
+    supabase
+      .from('clases')
+      .select('nombre')
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => setNombreClase(data?.nombre ?? ''))
+  }, [user?.id])
   const linksSecundarios = linksSecundariosBase.filter((l) => !l.soloAdmin || esAdmin)
 
   return (
@@ -50,7 +63,7 @@ export default function AppLayout() {
         <aside className="hidden md:flex w-60 shrink-0 bg-graphite-900 text-paper flex-col h-screen sticky top-0">
           <div className="px-5 py-5 border-b border-white/10">
             <p className="font-display font-semibold text-lg leading-tight">FP Tracker</p>
-            <p className="text-xs text-white/40 font-mono mt-0.5">FME304</p>
+            {nombreClase && <p className="text-xs text-white/40 font-mono mt-0.5">{nombreClase}</p>}
           </div>
 
           <nav className="flex-1 py-4 px-3 space-y-1">

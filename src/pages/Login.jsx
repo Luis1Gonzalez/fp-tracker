@@ -49,7 +49,7 @@ export default function Login() {
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
           <p className="font-display font-semibold text-2xl text-paper">FP Tracker</p>
-          <p className="text-white/40 text-sm font-mono mt-1">FME304 · Corona de Aragón</p>
+          <p className="text-white/40 text-sm font-mono mt-1">Tu FP, al día</p>
         </div>
 
         <div className="card p-6">

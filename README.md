@@ -70,6 +70,7 @@ En el SQL Editor de Supabase, sobre un proyecto **nuevo** y en este orden (pega 
 11. `supabase/step14-classroom.sql` — opcional, solo si vas a activar la sección Classroom (ver más abajo)
 12. `supabase/step15-ausencias.sql`
 13. `supabase/step16-compartir.sql` — compartir con la clase (ver más abajo)
+14. `supabase/step17-clases.sql` — varias clases separadas (ver más abajo)
 
 Las asignaturas y el horario se crean desde la propia app (Materias y la pestaña Horario del panel). Un script de carga masiva con datos personales quedó fuera del repositorio a propósito.
 
@@ -153,6 +154,14 @@ Al crear una tarea, una evaluación o un apunte hay una casilla **"Compartir con
   ```sql
   update perfiles set nombre = 'Ana' where user_id = (select id from auth.users where email = 'correo@ejemplo.com');
   ```
+
+## Varias clases
+
+Cada cuenta pertenece a una clase (`clases` y `miembros_clase`), y lo compartido solo lo ven los de la misma clase. `step17` mete todas las cuentas que ya existían en una primera clase.
+
+- Quien entra con un QR va a la clase de **quien generó ese QR**, y recibe el horario por defecto de esa clase (`clases.horario_origen`). Por eso cada clase necesita al menos un administrador que invite.
+- Nueva clase: crea la cuenta de su administrador en Supabase → Authentication → Users → *Add user*. Después, por SQL, crea la fila en `clases` (con `horario_origen` = esa cuenta), mete la cuenta en `miembros_clase` y en `admins`, y cárgale asignaturas y horario.
+- El nombre de la clase sale en el menú lateral.
 
 ## Despliegue del frontend
 

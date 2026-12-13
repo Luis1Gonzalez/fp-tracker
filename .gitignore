@@ -9,3 +9,4 @@ supabase/step7b-cargar-horario.sql
 # Estado local de la CLI de Supabase
 supabase/.temp/
 scriptable/
+supabase/step17b-cuenta-hija.sql

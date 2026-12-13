@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
     .is('usado_at', null)
     .is('revocado_at', null)
     .gt('expira_at', new Date().toISOString())
-    .select('id')
+    .select('id, creado_por')
     .maybeSingle()
 
   if (claimError) return json({ error: 'No se pudo procesar la invitación.' }, 500)
@@ -104,7 +104,28 @@ Deno.serve(async (req) => {
     return json({ error: 'No se pudo crear la cuenta.' }, 500)
   }
 
-  // 3) Precargar el horario por defecto. Si falla, se deshace todo (usuario y
+  // 3) Meterlo en la clase de quien generó el QR (step17). Va antes del horario
+  //    porque el horario por defecto depende de la clase.
+  const { data: claseCreador } = await admin
+    .from('miembros_clase')
+    .select('clase_id')
+    .eq('user_id', reclamada.creado_por)
+    .maybeSingle()
+  if (claseCreador) {
+    const { error: claseError } = await admin
+      .from('miembros_clase')
+      .insert({ user_id: userId, clase_id: claseCreador.clase_id })
+    if (claseError) {
+      console.error('No se pudo asignar la clase:', claseError.message)
+      await admin.auth.admin.deleteUser(userId)
+      await liberarToken()
+      return json({ error: 'No se pudo preparar tu cuenta. Inténtalo de nuevo.' }, 500)
+    }
+  } else {
+    console.error('Quien generó la invitación no tiene clase; la cuenta queda sin clase:', reclamada.creado_por)
+  }
+
+  // 4) Precargar el horario por defecto (el de su clase). Si falla, se deshace todo (usuario y
   //    token) para poder reintentar limpio. Si no hay origen configurado o el
   //    origen no tiene asignaturas, la función no hace nada (no es un error).
   const { error: horarioError } = await admin.rpc('cargar_horario_por_defecto', { p_user_id: userId })
@@ -115,7 +136,7 @@ Deno.serve(async (req) => {
     return json({ error: 'No se pudo preparar tu cuenta. Inténtalo de nuevo.' }, 500)
   }
 
-  // 4) Registrar quién usó la invitación.
+  // 5) Registrar quién usó la invitación.
   await admin.from('invitaciones').update({ usado_por: userId }).eq('id', reclamada.id)
 
   return json({ ok: true, codigo })
