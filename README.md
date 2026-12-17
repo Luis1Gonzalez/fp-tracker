@@ -4,6 +4,8 @@ App web (PWA) para llevar al día un ciclo de Formación Profesional: tareas, ap
 
 Permite compartir contenido con los compañeros de clase. El acceso es solo por invitación.
 
+![Panel de FP Tracker (datos de ejemplo)](docs/capturas/panel.png)
+
 ## Qué hace
 
 - **Panel del día:** clase en curso con cuenta atrás, próximas entregas y exámenes.
